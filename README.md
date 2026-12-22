@@ -76,6 +76,12 @@ You do these steps yourself — they involve creating accounts and handling secr
 3. For real money: complete Alpaca's live-account verification, turn on two-factor
    authentication in the app's Settings, then add the live keys.
 
+## Revolut
+
+Revolut has no connection for personal investment accounts, so the **Investing** page reads
+the account statement (CSV) its app exports. The file is read in the browser, never uploaded,
+and the result is kept in that browser only.
+
 ## Security model
 
 - **Invite-only logins**, optional 2FA; anything touching real money *requires* 2FA.

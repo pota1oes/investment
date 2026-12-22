@@ -6,12 +6,23 @@ import { barsCached } from "../lib/cache.ts";
 import { errorText, pct, qty, tone } from "../lib/format.ts";
 import { analyze } from "../lib/insights.ts";
 import { checkLot, currencyOf, fromAccount, fromLots, heldFor, type Lot, parseLots, totals } from "../lib/investing.ts";
-import type { Asset } from "../lib/types.ts";
+import { parseSummary, readRevolut, type RevolutSummary } from "../lib/revolut.ts";
+import type { Asset, Quote } from "../lib/types.ts";
 
 // Read-only on purpose: this page never calls anything that places, changes or cancels an order.
 
 // Practice purchases are kept apart, so made-up prices never mix with what you really own.
 const KEY = isDemo ? "investment.lots.practice" : "investment.lots";
+const REVOLUT_KEY = isDemo ? "investment.revolut.practice" : "investment.revolut";
+// Real holdings with made-up prices would show made-up gains, so statements need a real mode.
+const canImport = !isDemo || import.meta.env.DEV;
+const readSummary = () => {
+  try {
+    return parseSummary(localStorage.getItem(REVOLUT_KEY));
+  } catch {
+    return null;
+  }
+};
 const readLots = () => {
   try {
     return parseLots(localStorage.getItem(KEY));
@@ -74,9 +85,48 @@ function AddPurchase({ onAdd }: { onAdd: (lot: Lot) => string | null }) {
   );
 }
 
+function Revolut({ summary, onLoad, onClear }: { summary: RevolutSummary | null; onLoad: (text: string) => string | null; onClear: () => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const pick = async (input: HTMLInputElement) => {
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    if (/\.(xlsx?|pdf)$/i.test(file.name)) return setError("Choose the CSV file. Excel and PDF files cannot be read here.");
+    if (file.size > 5_000_000) return setError("This file is too big to be a Revolut statement.");
+    try {
+      setError(onLoad(await file.text()));
+    } catch (e) {
+      setError(errorText(e));
+    }
+  };
+  const both = (a: RevolutSummary["realized"]) => (["USD", "EUR"] as const).filter((c) => a[c] != null).map((c) => change(a[c]!, c)).join(" and ") || "none";
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h3>Revolut</h3>
+        {canImport && <label className="button">{summary ? "Load a newer statement" : "Load your statement"}<input type="file" accept=".csv,.tsv,.txt,text/csv" className="file-hidden" onChange={(e) => pick(e.target)} /></label>}
+      </div>
+      {!canImport && <p className="muted">Switch to Paper or Real money at the top to load your statement.</p>}
+      {canImport && !summary && (
+        <p className="muted">In the Revolut app: Invest, More, Statements, then the account statement for stocks. Pick all time and CSV.</p>
+      )}
+      {summary && (
+        <p>
+          Up to date until {summary.to}. Profit on shares you sold: <b>{both(summary.realized)}</b>. Dividends: <b>{both(summary.dividends)}</b>.{" "}
+          <button className="link" onClick={onClear}>Remove</button>
+        </p>
+      )}
+      {summary?.warnings.map((w) => <p key={w} className="note">{w}</p>)}
+      {error && <p className="error">{error}</p>}
+      <p className="note">The file is read in this browser and never uploaded. Loading a new one replaces the old one.</p>
+    </section>
+  );
+}
+
 export function Investing() {
   const { env } = useEnv();
   const [lots, setLots] = useState<Lot[]>(readLots);
+  const [revolut, setRevolut] = useState<RevolutSummary | null>(readSummary);
   const positions = useAsync(() => api.positions(env), [env], 60_000);
   const orders = useAsync(() => api.orders(env).catch(() => []), [env]);
   const watch = useAsync(() => api.watchlist(), []);
@@ -84,12 +134,18 @@ export function Investing() {
 
   const lotSymbols = [...new Set(lots.map((l) => l.symbol))];
   const followed = [...new Set([...(positions.data ?? []).map((p) => p.symbol), ...lotSymbols, ...(watch.data ?? []).map((w) => w.symbol)])].slice(0, 25);
-  const quotes = useAsync(() => api.quotes(lotSymbols), [lotSymbols.join(",")], 60_000);
+  const quotes = useAsync(async () => {
+    // European prices come from another source with a daily limit. One failing must not hide the rest.
+    const eu = lotSymbols.filter((s) => currencyOf(s) === "EUR");
+    const us = lotSymbols.filter((s) => currencyOf(s) === "USD");
+    const parts = await Promise.all([api.quotes(us), ...eu.map((s) => api.quotes([s]).catch(() => ({}) as Record<string, Quote>))]);
+    return Object.assign({}, ...parts) as Record<string, Quote>;
+  }, [lotSymbols.join(",")], 60_000);
   const research = useAsync(
     () =>
       Promise.all(followed.map(async (symbol) => {
         const [bars, company] = await Promise.all([
-          barsCached(symbol, "1Day", symbol.includes("/") ? 366 : 260).catch(() => []),
+          Promise.resolve().then(() => barsCached(symbol, "1Day", symbol.includes("/") ? 366 : 260)).catch(() => []),
           api.company(symbol).catch(() => null),
         ]);
         return { symbol, insights: analyze(bars, symbol.includes("/")), company };
@@ -108,6 +164,25 @@ export function Investing() {
     return null;
   };
 
+  const loadRevolut = (text: string): string | null => {
+    const { lots: fresh, summary } = readRevolut(text);
+    const problem = save([...lots.filter((l) => l.source !== "revolut"), ...fresh]);
+    if (problem) return problem;
+    try {
+      localStorage.setItem(REVOLUT_KEY, JSON.stringify(summary));
+    } catch { /* the holdings are saved, only the summary is lost */ }
+    setRevolut(summary);
+    return null;
+  };
+  const clearRevolut = () => {
+    if (save(lots.filter((l) => l.source !== "revolut"))) return;
+    try {
+      localStorage.removeItem(REVOLUT_KEY);
+    } catch { /* ignore */ }
+    setRevolut(null);
+  };
+  const manual = lots.filter((l) => l.source !== "revolut");
+
   const prices = Object.fromEntries(Object.entries(quotes.data ?? {}).map(([s, q]) => [s, q.price]));
   const holdings = [
     ...fromAccount(positions.data ?? [], orders.data ?? [], spy.data ?? []),
@@ -123,9 +198,9 @@ export function Investing() {
 
       {sums.map((t) => (
         <div className="tiles" key={t.currency}>
-          <div className="tile"><small>Worth now</small><b>{money(t.value, t.currency)}</b></div>
-          <div className="tile"><small>You put in</small><b>{money(t.cost, t.currency)}</b></div>
-          <div className="tile"><small>Gain / loss</small><b className={tone(t.gain)}>{change(t.gain, t.currency)}</b><small>{pct(t.gainPct)}</small></div>
+          <div className="tile"><small>Worth now</small><b>{t.count ? money(t.value, t.currency) : "—"}</b></div>
+          <div className="tile"><small>You put in</small><b>{t.count ? money(t.cost, t.currency) : "—"}</b></div>
+          <div className="tile"><small>Gain / loss</small><b className={tone(t.gain)}>{t.count ? change(t.gain, t.currency) : "—"}</b><small>{pct(t.gainPct)}</small></div>
           <div className="tile">
             <small>Against the S&P 500</small>
             <b className={tone(t.versusMarket ?? 0)}>{t.versusMarket == null ? "—" : change(t.versusMarket, t.currency)}</b>
@@ -142,7 +217,7 @@ export function Investing() {
       <section className="card">
         <div className="card-head"><h3>What you own</h3></div>
         {!positions.data && !positions.error && !lots.length ? <Loading /> : holdings.length === 0
-          ? <Empty>Nothing here yet. Add what you own at another broker below.</Empty>
+          ? <Empty>Nothing here yet. Load your Revolut statement below.</Empty>
           : (
             <div className="scroll-x">
               <table>
@@ -155,7 +230,7 @@ export function Investing() {
                 <tbody>
                   {holdings.map((h) => (
                       <tr key={h.source + h.symbol}>
-                        <td><SymbolLink symbol={h.symbol} />{h.source === "elsewhere" && <small className="muted"> other broker</small>}</td>
+                        <td><SymbolLink symbol={h.symbol} />{h.source !== "account" && <small className="muted"> {h.source === "revolut" ? "Revolut" : "other broker"}</small>}</td>
                         <td title={h.since ? `First bought ${h.since}` : "Purchase date not known"}>{heldFor(h.days)}</td>
                         <td className="num">{qty(h.qty)}</td>
                         <td className="num">{money(h.cost, h.currency)}</td>
@@ -169,11 +244,11 @@ export function Investing() {
             </div>
           )}
         <AddPurchase onAdd={(lot) => save([...lots, lot])} />
-        {lots.length > 0 && (
+        {manual.length > 0 && (
           <details className="add-lot">
-            <summary>Purchases you added ({lots.length})</summary>
+            <summary>Purchases you added ({manual.length})</summary>
             <ul className="rows">
-              {[...lots].sort((a, b) => b.date.localeCompare(a.date)).map((l) => (
+              {[...manual].sort((a, b) => b.date.localeCompare(a.date)).map((l) => (
                 <li key={l.id}>
                   <div className="grow">
                     <b>{l.symbol}</b>
@@ -187,6 +262,8 @@ export function Investing() {
         )}
         <p className="note">Gains leave out dividends, taxes and exchange rates, so your broker's figure can differ.</p>
       </section>
+
+      <Revolut summary={revolut} onLoad={loadRevolut} onClear={clearRevolut} />
 
       <section className="card">
         <div className="card-head"><h3>What you own and follow</h3></div>

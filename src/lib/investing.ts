@@ -14,12 +14,14 @@ export interface Lot {
   qty: number;
   price: number; // per share, in the currency the share trades in
   fees: number;
+  /** Set when it came from a Revolut statement. Loading a new statement replaces these. */
+  source?: "revolut";
 }
 export type Currency = "USD" | "EUR";
 
 export interface Holding {
   symbol: string;
-  source: "account" | "elsewhere";
+  source: "account" | "elsewhere" | "revolut";
   currency: Currency;
   qty: number;
   cost: number;
@@ -81,7 +83,7 @@ export function fromLots(lots: Lot[], prices: Record<string, number>, spy: Bar[]
       benchmark = benchmark == null || then == null ? null : benchmark + ((l.qty * l.price + l.fees) / then) * spyNow!;
     }
     return {
-      symbol, source: "elsewhere" as const, currency, qty, cost, value,
+      symbol, source: own.every((l) => l.source === "revolut") ? "revolut" as const : "elsewhere" as const, currency, qty, cost, value,
       gain: value == null ? null : value - cost, gainPct: value == null || !cost ? null : (value / cost - 1) * 100,
       since, days: daysSince(since, now), benchmark,
     };

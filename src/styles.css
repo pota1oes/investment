@@ -194,12 +194,12 @@ table.roomy td { padding-top: 12px; padding-bottom: 12px; }
 
 /* controls */
 button, input, select { font: inherit; color: inherit; }
-button, a.button {
+button, a.button, label.button {
   background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px;
   cursor: pointer; font-weight: 550; white-space: nowrap; color: var(--text); display: inline-block;
   transition: border-color .15s, filter .15s, transform .05s;
 }
-button:hover:not(:disabled), a.button:hover { border-color: var(--muted); text-decoration: none; }
+button:hover:not(:disabled), a.button:hover, label.button:hover { border-color: var(--muted); text-decoration: none; }
 button:active:not(:disabled) { transform: translateY(1px); }
 button:disabled { opacity: .5; cursor: not-allowed; }
 button.primary, a.button.primary {
@@ -409,3 +409,6 @@ table.wrap td.why { white-space: normal; min-width: 260px; color: var(--muted); 
 .add-lot summary { cursor: pointer; color: var(--accent); font-size: 13px; }
 .add-lot form { margin-top: 14px; max-width: 560px; }
 .tiles > .note { grid-column: 1 / -1; margin: 0; }
+.file-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.card-head label.button { position: relative; margin: 0; cursor: pointer; color: var(--text); }
+.card-head label.button:focus-within { outline: 2px solid var(--accent); }
