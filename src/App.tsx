@@ -9,6 +9,7 @@ import { supabase } from "./lib/supabase.ts";
 import type { Env } from "./lib/types.ts";
 import { Bots } from "./pages/Bots.tsx";
 import { Dashboard } from "./pages/Dashboard.tsx";
+import { Investing } from "./pages/Investing.tsx";
 import { Learn } from "./pages/Learn.tsx";
 import { Login, MfaChallenge } from "./pages/Login.tsx";
 import { Markets } from "./pages/Markets.tsx";
@@ -65,6 +66,7 @@ export function App() {
 
 const NAV = [
   ["/", "Home", "home"],
+  ["/investing", "Investing", "investing"],
   ["/markets", "Markets", "markets"],
   ["/portfolio", "Portfolio", "portfolio"],
   ["/bots", "Auto-trader", "bot"],
@@ -163,6 +165,7 @@ function Shell({ email }: { email: string | null }) {
           <main>
             <Routes>
               <Route path="/" element={<Dashboard />} />
+              <Route path="/investing" element={<Investing />} />
               <Route path="/markets" element={<Markets />} />
               <Route path="/s/*" element={<SymbolPage />} />
               <Route path="/portfolio" element={<Portfolio />} />

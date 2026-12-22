@@ -103,6 +103,7 @@ export function Avatar({ symbol, logo, size = 32 }: { symbol: string; logo?: str
 
 const ICONS: Record<string, string> = {
   home: "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z",
+  investing: "M12 21V11m0 0c0-4 3-7 8-7 0 5-3 7-8 7zm0 3c0-3-2.5-5.5-7-5.5 0 4 2.5 5.5 7 5.5z",
   markets: "M4 19V5m0 14h16M8 15l3-4 3 2 5-7",
   portfolio: "M4 7h16v12H4zM9 7V5h6v2M4 12h16",
   bot: "M12 3v3M6 6h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zm3 6v2m6-2v2M9 17h6",

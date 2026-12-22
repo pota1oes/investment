@@ -403,3 +403,9 @@ table.wrap td.why { white-space: normal; min-width: 260px; color: var(--muted); 
   .range-wrap { grid-template-columns: 1fr; gap: 6px; }
   .term-pop { width: 220px; }
 }
+
+/* Investing */
+.add-lot { border-top: 1px solid var(--line); padding: 12px 0; }
+.add-lot summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+.add-lot form { margin-top: 14px; max-width: 560px; }
+.tiles > .note { grid-column: 1 / -1; margin: 0; }
